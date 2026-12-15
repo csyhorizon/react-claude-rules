@@ -25,8 +25,12 @@ npm i -D tailwindcss @tailwindcss/vite prettier prettier-plugin-tailwindcss
 npm i -D vitest jsdom @testing-library/react @testing-library/user-event \
   @testing-library/jest-dom msw
 
-# lint (on top of what the Vite template installs)
-npm i -D eslint-config-prettier eslint-plugin-simple-import-sort @tanstack/eslint-plugin-query
+# lint: install ESLint explicitly (newer create-vite templates ship oxlint instead).
+# typescript-eslint supports a limited TypeScript range: pin TypeScript to a version it supports (e.g. ~5.9).
+npm i -D eslint @eslint/js typescript-eslint globals typescript@~5.9 \
+  eslint-plugin-react-hooks eslint-plugin-react-refresh \
+  eslint-config-prettier eslint-plugin-simple-import-sort @tanstack/eslint-plugin-query
+# remove oxlint and its config if the template added them
 
 # dev only
 npm i -D @tanstack/react-query-devtools
@@ -110,7 +114,7 @@ export default defineConfig({
 
 ## ESLint (additions to the template's `eslint.config.js`)
 
-Keep the template's base config (typescript-eslint, react-hooks, react-refresh) and add:
+Base config (typescript-eslint, react-hooks, react-refresh; write it if the template did not) plus:
 
 ```js
 import pluginQuery from '@tanstack/eslint-plugin-query';
@@ -195,7 +199,8 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 
 import { server } from './msw-server';
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+// MSW v3 renamed onUnhandledRequest to onUnhandledFrame (v2: onUnhandledRequest)
+beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
   server.resetHandlers();
   cleanup();
@@ -240,21 +245,30 @@ export function App() {
 }
 ```
 
+Lazy page declarations live in their own file: a file that exports `router` and also declares components
+fails `react-refresh/only-export-components`.
+
+```tsx
+// src/app/lazy-pages.ts
+import { lazy } from 'react';
+
+export const LessonListPage = lazy(() =>
+  import('@/pages/LessonListPage').then((m) => ({ default: m.LessonListPage })),
+);
+export const LoginPage = lazy(() =>
+  import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+```
+
 ```tsx
 // src/app/router.tsx
-import { lazy } from 'react';
 import { createBrowserRouter } from 'react-router';
 
 import { RequireAuth } from '@/global/auth/RequireAuth';
 import { AppLayout } from '@/global/components/layout/AppLayout';
 import { RouteErrorPage } from '@/global/components/layout/RouteErrorPage';
 
-const LessonListPage = lazy(() =>
-  import('@/pages/LessonListPage').then((m) => ({ default: m.LessonListPage })),
-);
-const LoginPage = lazy(() =>
-  import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
-);
+import { LessonListPage, LoginPage } from './lazy-pages';
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },

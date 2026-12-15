@@ -53,12 +53,19 @@ export const ERROR_CODES = {
 
 export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
 
-/** The only error type UI code handles. */
+export interface AppErrorOptions {
+  readonly code: ErrorCode | (string & {});
+  readonly message: string;
+  readonly httpStatus: number;
+  readonly cause?: unknown;
+}
+
+/** The only error type UI code handles. Takes one options object (max-params: 3). */
 export class AppError extends Error {
   readonly code: ErrorCode | (string & {});
   readonly httpStatus: number;
 
-  constructor(code: AppError['code'], message: string, httpStatus: number, cause?: unknown) {
+  constructor({ code, message, httpStatus, cause }: AppErrorOptions) {
     super(message, { cause });
     this.name = 'AppError';
     this.code = code;
@@ -96,19 +103,19 @@ instance.interceptors.response.use(
   (response) => response,
   (error: AxiosError<Partial<ApiResponse<null>>>) => {
     if (axios.isCancel(error)) {
-      return Promise.reject(new AppError(ERROR_CODES.REQUEST_CANCELED, '', 0, error));
+      return Promise.reject(new AppError({ code: ERROR_CODES.REQUEST_CANCELED, message: '', httpStatus: 0, cause: error }));
     }
     const status = error.response?.status ?? 0;
     const body = error.response?.data;
     const code = body?.code ?? ERROR_CODES.NETWORK_ERROR;
     const message = body?.message ?? NETWORK_ERROR_MESSAGE;
-    return Promise.reject(new AppError(code, message, status, error));
+    return Promise.reject(new AppError({ code, message, httpStatus: status, cause: error }));
   },
 );
 
 function unwrap<T>(body: ApiResponse<T>, status: number): T {
   if (!body.success) {
-    throw new AppError(body.code, body.message, status);
+    throw new AppError({ code: body.code, message: body.message, httpStatus: status });
   }
   return body.data;
 }
